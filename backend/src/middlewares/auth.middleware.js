@@ -9,9 +9,11 @@ const authUser=asyncHandler(async (req,res,next)=>{
     if(!token){
         throw new ApiError("Unauthorized",401);
     }
-    const decodedToken=jwt.verify(token,process.env.ACCESS_TOKEN_SECRET);
-    if(!decodedToken){
-        throw new ApiError("Invalid token",401);
+    let decodedToken;
+    try {
+        decodedToken = jwt.verify(token, process.env.ACCESS_TOKEN_SECRET);
+    } catch {
+        throw new ApiError(401, "Invalid or expired access token");
     }
     const user = await prisma.user.findUnique({
     where: {
@@ -27,7 +29,7 @@ const authUser=asyncHandler(async (req,res,next)=>{
     }
     });
     if(!user){
-        throw new ApiError("Invalid token",401);
+        throw new ApiError(401, "Invalid token");
     }
     req.user=user;
     next();

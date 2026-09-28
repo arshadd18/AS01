@@ -13,6 +13,10 @@ router.route("/conversation/:conversationId/message").post(
     authUser,
     sendMessage
 );
+router.route("/conversation/:conversationId/messages").get(
+    authUser,
+    ConversationMessages
+);
 router.route("/conversation/:conversationId/messages").post(
     authUser,
     ConversationMessages

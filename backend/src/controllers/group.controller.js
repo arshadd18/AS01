@@ -11,8 +11,8 @@ const createGroup = asyncHandler(async (req, res) => {
 
     const userId = req.user.id;
 
-    if (!name || !name.trim()) {
-        throw new ApiError(400, "Please provide group name");
+    if (typeof name !== "string" || name.trim().length < 2 || name.trim().length > 80) {
+        throw new ApiError(400, "Group name must be between 2 and 80 characters");
     }
 
     const group = await prisma.$transaction(async (tx) => {
@@ -59,6 +59,19 @@ const createGroup = asyncHandler(async (req, res) => {
             "Group created successfully"
         )
     );
+});
+
+const getMyGroups = asyncHandler(async (req, res) => {
+    const groups = await prisma.group.findMany({
+        where: { members: { some: { userId: req.user.id } } },
+        select: {
+            id: true, name: true, createdAt: true,
+            members: { select: { userId: true, role: true, user: { select: { id: true, name: true, profilePic: true } } } },
+            bills: { select: { id: true, amount: true, splits: { select: { userId: true, share: true, isPaid: true } } } }
+        },
+        orderBy: { createdAt: "desc" }
+    });
+    return res.status(200).json(new ApiResponse(200, { groups }, "Groups retrieved successfully"));
 });
 
 const addGroupMember = asyncHandler(async (req, res) => {
@@ -902,4 +915,4 @@ const deleteBill = asyncHandler(async (req, res) => {
         )
     );
 });
-export { createGroup ,addGroupMember,updateGroupMemberRole,removeGroupMember,createBill,payBillSplit,getGroupDetails,deleteBill};
+export { createGroup, getMyGroups, addGroupMember,updateGroupMemberRole,removeGroupMember,createBill,payBillSplit,getGroupDetails,deleteBill};

@@ -1,12 +1,13 @@
 import {Router} from "express";
 import upload from "../middlewares/multer.middleware.js";
 import { authUser } from "../middlewares/auth.middleware.js";
-import { registerUser,loginUser,logoutUser,refreshAccessToken, getUserProfile, updatePassword, updateProfilePic, updateUserDetails ,getWalletBalance, depositMoney, getTransactionHistory, transferMoneyController} from "../controllers/user.controller.js";
+import { registerUser,loginUser,logoutUser,refreshAccessToken, getUserProfile, getUserDirectory, updatePassword, updateProfilePic, updateUserDetails ,getWalletBalance, depositMoney, getTransactionHistory, transferMoneyController} from "../controllers/user.controller.js";
 const router=Router();
 
 
 router.route("/register").post(upload.single("profilePic"),registerUser);
 router.route("/login").post(loginUser);
+router.route("/directory").get(authUser, getUserDirectory);
 
 
 //secured routes
