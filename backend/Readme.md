@@ -1,6 +1,6 @@
-# AS01 · Commonplace
+# Split Pay
 
-Commonplace is a shared-expense and wallet application. People can keep a wallet, transfer money to another account, create groups, split bills with group members, settle their share from their wallet, and discuss expenses in direct or group conversations.
+Split Pay is a shared-expense and wallet application. People can keep a wallet, transfer money to another account, create groups, split bills with group members, settle their share from their wallet, and discuss expenses in direct or group conversations.
 
 ## Features
 
