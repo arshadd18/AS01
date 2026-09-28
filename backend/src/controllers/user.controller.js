@@ -163,7 +163,7 @@ const loginUser = asyncHandler(async (req, res) => {
     });
 
     if (!user) {
-        throw new ApiError("User not found", 404);
+        throw new ApiError(401, "Invalid credentials");
     }
 
     const passwordMatch = await bcrypt.compare(
