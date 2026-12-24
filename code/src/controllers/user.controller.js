@@ -12,6 +12,10 @@ import {
     generateRefreshToken
 } from "../utils/token.js";
 
+const normalizeEmail = (email) => typeof email === "string" ? email.trim().toLowerCase() : "";
+const validEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
+const validPassword = (password) => typeof password === "string" && Buffer.byteLength(password, "utf8") >= 8 && Buffer.byteLength(password, "utf8") <= 72;
+
 
 const generateAccessandRefreshToken = async (user) => {
     try {
@@ -40,18 +44,20 @@ const generateAccessandRefreshToken = async (user) => {
 const registerUser = asyncHandler(async (req, res) => {
 
     const { email, password, name } = req.body;
+    const normalizedEmail = normalizeEmail(email);
+    const normalizedName = typeof name === "string" ? name.trim() : "";
     const profilePic = req.file?.path;
 
-    if (!email || !password || !name) {
+    if (!validEmail(normalizedEmail) || !validPassword(password) || normalizedName.length < 2 || normalizedName.length > 80) {
         return res.status(400).json({
-            message: "Please provide all required fields",
+            message: "Enter a valid email, a name of 2–80 characters, and a password of 8–72 bytes",
             success: false
         });
     }
 
     const isUserExist = await prisma.user.findUnique({
         where: {
-            email: email
+            email: normalizedEmail
         },
         select: {
             id: true
@@ -69,16 +75,16 @@ const registerUser = asyncHandler(async (req, res) => {
 
     if (profilePic) {
         const result = await uploadFileToCloudinary(profilePic);
-        url = result.url;
+        url = result.secure_url || result.url;
     }
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
     const user = await prisma.user.create({
         data: {
-            email: email,
+            email: normalizedEmail,
             password: hashedPassword,
-            name: name,
+            name: normalizedName,
             profilePic: url,
             refreshToken: null,
 
@@ -133,8 +139,9 @@ const registerUser = asyncHandler(async (req, res) => {
 const loginUser = asyncHandler(async (req, res) => {
 
     const { email, password } = req.body;
+    const normalizedEmail = normalizeEmail(email);
 
-    if (!email || !password) {
+    if (!validEmail(normalizedEmail) || typeof password !== "string" || password.length > 72) {
         return res.status(400).json({
             message: "Please provide email and password",
             success: false
@@ -144,7 +151,7 @@ const loginUser = asyncHandler(async (req, res) => {
     // Password MUST be selected here because bcrypt needs it.
     const user = await prisma.user.findUnique({
         where: {
-            email: email
+            email: normalizedEmail
         },
         select: {
             id: true,
@@ -156,7 +163,7 @@ const loginUser = asyncHandler(async (req, res) => {
     });
 
     if (!user) {
-        throw new ApiError("User not found", 404);
+        throw new ApiError(401, "Invalid credentials");
     }
 
     const passwordMatch = await bcrypt.compare(
@@ -181,7 +188,8 @@ const loginUser = asyncHandler(async (req, res) => {
 
     const options = {
         httpOnly: true,
-        secure: true
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict"
     };
 
     return res
@@ -212,7 +220,8 @@ const logoutUser = asyncHandler(async (req, res) => {
 
     const options = {
         httpOnly: true,
-        secure: true
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict"
     };
 
     return res
@@ -235,10 +244,12 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
         throw new ApiError("Unauthorized refreshToken", 401);
     }
 
-    const decodedToken = jwt.verify(
-        incomingRefreshToken,
-        process.env.REFRESH_TOKEN_SECRET
-    );
+    let decodedToken;
+    try {
+        decodedToken = jwt.verify(incomingRefreshToken, process.env.REFRESH_TOKEN_SECRET);
+    } catch {
+        throw new ApiError(401, "Invalid or expired refresh token");
+    }
 
     if (!decodedToken) {
         throw new ApiError("Invalid refreshToken", 401);
@@ -272,7 +283,8 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
 
     const options = {
         httpOnly: true,
-        secure: true
+        secure: process.env.NODE_ENV === "production",
+        sameSite: "strict"
     };
 
     return res
@@ -280,11 +292,7 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
         .cookie("refreshToken", refreshToken, options)
         .cookie("accessToken", accessToken, options)
         .json(
-            new ApiResponse(
-                200,
-                { accessToken, refreshToken },
-                "Access token refreshed successfully"
-            )
+            new ApiResponse(200, null, "Access token refreshed successfully")
         );
 });
 
@@ -315,6 +323,15 @@ const getUserProfile = asyncHandler(async (req, res) => {
     catch(error){
         throw new ApiError(400,"cannot fetch user details");
     }
+});
+
+const getUserDirectory = asyncHandler(async (req, res) => {
+    const users = await prisma.user.findMany({
+        where: { id: { not: req.user.id } },
+        select: { id: true, name: true, email: true, profilePic: true },
+        orderBy: { name: "asc" }
+    });
+    return res.status(200).json(new ApiResponse(200, { users }, "Users retrieved successfully"));
 });
 const updatePassword = asyncHandler(async (req, res) => {
 
@@ -368,8 +385,9 @@ const updatePassword = asyncHandler(async (req, res) => {
         }
     });
 
-    // Clear the refresh token cookie
-    res.clearCookie("refreshToken");
+    const cookieOptions = { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict" };
+    res.clearCookie("refreshToken", cookieOptions);
+    res.clearCookie("accessToken", cookieOptions);
 
     return res
         .status(200)
@@ -383,16 +401,27 @@ const updatePassword = asyncHandler(async (req, res) => {
 });
 const updateUserDetails = asyncHandler(async (req, res) => {
     const { name, email } = req.body;
+    const normalizedName = typeof name === "string" ? name.trim() : undefined;
+    const normalizedEmail = email === undefined ? undefined : normalizeEmail(email);
 
-    if (!name && !email) {
+    if (!normalizedName && !normalizedEmail) {
         throw new ApiError("Please provide name or email", 400);
+    }
+    if (!validPassword(newpassword)) {
+        throw new ApiError(400, "New password must be between 8 and 72 bytes");
+    }
+    if (normalizedName !== undefined && (normalizedName.length < 2 || normalizedName.length > 80)) {
+        throw new ApiError(400, "Name must be between 2 and 80 characters");
+    }
+    if (normalizedEmail !== undefined && !validEmail(normalizedEmail)) {
+        throw new ApiError(400, "Please provide a valid email address");
     }
 
     // If email is being changed, check whether it's already used
-    if (email) {
+    if (normalizedEmail) {
         const existingUser = await prisma.user.findUnique({
             where: {
-                email: email
+                email: normalizedEmail
             },
             select: {
                 id: true
@@ -409,8 +438,8 @@ const updateUserDetails = asyncHandler(async (req, res) => {
             id: req.user.id
         },
         data: {
-            ...(name && { name: name }),
-            ...(email && { email: email })
+            ...(normalizedName && { name: normalizedName }),
+            ...(normalizedEmail && { email: normalizedEmail })
         },
         select: {
             id: true,
@@ -453,7 +482,7 @@ const updateProfilePic = asyncHandler(async (req, res) => {
             id: req.user.id
         },
         data: {
-            profilePic: result.url
+        profilePic: result.secure_url || result.url
         },
         select: {
             id: true,
@@ -687,6 +716,7 @@ export {
     logoutUser,
     refreshAccessToken,
     getUserProfile,
+    getUserDirectory,
     updatePassword,
     updateProfilePic,
     updateUserDetails,

@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { authUser } from "../middlewares/auth.middleware.js";
-import { addGroupMember, createBill, createGroup, removeGroupMember, updateGroupMemberRole ,payBillSplit, getGroupDetails, deleteBill} from "../controllers/group.controller.js";
+import { addGroupMember, createBill, createGroup, getMyGroups, removeGroupMember, updateGroupMemberRole ,payBillSplit, getGroupDetails, deleteBill} from "../controllers/group.controller.js";
 
 const router=Router();
 
 
 router.route("/createGroup").post(authUser,createGroup);
+router.route("/").get(authUser, getMyGroups);
 router.route("/:groupId/addMember").post(authUser,addGroupMember);
 router.route("/:groupId/members/:userId/role").post(
     authUser,
